@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ultimate Stream - Movies & Anime</title>
+    <style>
+        /* Netflix Style Dark Theme */
+        :root {
+            --primary-color: #e50914;
+            --bg-color: #080808;
+            --card-bg: #1a1a1a;
+            --text-color: #ffffff;
+        }
+
+        body {
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 0;
+            scroll-behavior: smooth;
+        }
+
+        header {
+            background: linear-gradient(to bottom, rgba(0,0,0,0.9), transparent);
+            padding: 15px 4%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            position: fixed;
+            width: 100%;
+            top: 0;
+            z-index: 1000;
+            box-sizing: border-box;
+        }
+
+        .logo {
+            color: var(--primary-color);
+            font-size: 28px;
+            font-weight: bold;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        .search-bar {
+            background: rgba(255,255,255,0.15);
+            border: 1px solid #444;
+            color: white;
+            padding: 8px 15px;
+            border-radius: 20px;
+            width: 300px;
+            outline: none;
+        }
+
+        .container {
+            margin-top: 100px;
+            padding: 0 4%;
+        }
+
+        section {
+            margin-bottom: 40px;
+        }
+
+        h2 {
+            font-size: 22px;
+            margin-bottom: 15px;
+            border-left: 4px solid var(--primary-color);
+            padding-left: 10px;
+        }
+
+        .movie-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+            gap: 20px;
+        }
+
+        .movie-card {
+            background: var(--card-bg);
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: pointer;
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            position: relative;
+        }
+
+        .movie-card:hover {
+            transform: scale(1.08);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+        }
+
+        .movie-card img {
+            width: 100%;
+            height: 240px;
+            object-fit: cover;
+        }
+
+        .movie-card .info {
+            padding: 10px;
+            font-size: 13px;
+            text-align: center;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Fullscreen Player Modal */
+        #player-overlay {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: #000;
+            z-index: 2000;
+        }
+
+        .close-player {
+            position: absolute;
+            top: 20px; right: 30px;
+            font-size: 35px;
+            color: white;
+            cursor: pointer;
+            z-index: 2100;
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="logo">StreamMax</div>
+    <input type="text" class="search-bar" id="searchInput" placeholder="Search Movies or Anime...">
+</header>
+
+<div class="container">
+    <section id="trending">
+        <h2>Trending Now (Global)</h2>
+        <div class="movie-grid" id="trendingGrid"></div>
+    </section>
+
+    <section id="indian">
+        <h2>Indian & Hindi Dubbed</h2>
+        <div class="movie-grid" id="indianGrid"></div>
+    </section>
+
+    <section id="anime">
+        <h2>Latest Anime (Auto Updated)</h2>
+        <div class="movie-grid" id="animeGrid"></div>
+    </section>
+</div>
+
+<div id="player-overlay">
+    <span class="close-player" onclick="closeVideo()">&times;</span>
+    <iframe id="video-frame" allowfullscreen src=""></iframe>
+</div>
+
+<script>
+    // --- API Configuration ---
+    // আপনি themoviedb.org থেকে একটি ফ্রি API Key নিয়ে এখানে বসান
+    const API_KEY = 'YOUR_TMDB_API_KEY'; 
+    const BASE_URL = 'https://api.themoviedb.org/3';
+    const IMG_PATH = 'https://image.tmdb.org/t/p/w500';
+
+    // ১. ভিডিও সোর্স ইঞ্জিন (অটোমেটেড প্লেয়ার)
+    const PLAYER_URL = 'https://vidsrc.xyz/embed/movie?tmdb='; 
+    const TV_PLAYER_URL = 'https://vidsrc.xyz/embed/tv?tmdb=';
+
+    // মুভি লোড করার ফাংশন
+    async function fetchMovies(endpoint, gridId, isTV = false) {
+        try {
+            const response = await fetch(`${BASE_URL}${endpoint}&api_key=${API_KEY}`);
+            const data = await response.json();
+            const grid = document.getElementById(gridId);
+            
+            data.results.forEach(item => {
+                if (!item.poster_path) return;
+
+                const card = document.createElement('div');
+                card.classList.add('movie-card');
+                card.innerHTML = `
+                    <img src="${IMG_PATH + item.poster_path}" alt="${item.title || item.name}">
+                    <div class="info">${item.title || item.name}</div>
+                `;
+                
+                card.onclick = () => playVideo(item.id, isTV);
+                grid.appendChild(card);
+            });
+        } catch (error) {
+            console.log("Error loading content:", error);
+        }
+    }
+
+    // ভিডিও প্লে করার ফাংশন
+    function playVideo(id, isTV) {
+        const overlay = document.getElementById('player-overlay');
+        const frame = document.getElementById('video-frame');
+        
+        // মুভি বা টিভি শো অনুযায়ী প্লেয়ার লিংক সেট করা
+        frame.src = isTV ? `${TV_PLAYER_URL}${id}` : `${PLAYER_URL}${id}`;
+        overlay.style.display = 'block';
+    }
+
+    function closeVideo() {
+        const overlay = document.getElementById('player-overlay');
+        const frame = document.getElementById('video-frame');
+        frame.src = "";
+        overlay.style.display = 'none';
+    }
+
+    // ইনিশিয়াল ডেটা ফেচিং
+    // Trending
+    fetchMovies('/trending/all/day?language=en-US', 'trendingGrid');
+    
+    // Indian (Hindi) - Region IN and language HI
+    fetchMovies('/discover/movie?with_original_language=hi&sort_by=popularity.desc', 'indianGrid');
+    
+    // Anime - Genre ID 16 is Animation, adding Japan as origin
+    fetchMovies('/discover/tv?with_genres=16&with_original_language=ja', 'animeGrid', true);
+
+    // সার্চ ফিচার
+    document.getElementById('searchInput').addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') {
+            const query = this.value;
+            if(query) {
+                document.getElementById('trendingGrid').innerHTML = "";
+                fetchMovies(`/search/multi?query=${query}`, 'trendingGrid');
+                window.scrollTo(0, 500);
+            }
+        }
+    });
+
+</script>
+
+</body>
+</html>
